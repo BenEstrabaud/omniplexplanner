@@ -28,6 +28,17 @@ from planner import CINEMAS, ON_DEMAND, Planner
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("omniplex.app")
 
+
+class HideTokens(logging.Filter):
+    """Links in emails carry the subscription token as ?t=...; keep it out of the access log."""
+    def filter(self, record):
+        if isinstance(record.args, tuple) and len(record.args) > 2 and isinstance(record.args[2], str):
+            record.args = record.args[:2] + (re.sub(r"([?&]t=)[^&]+", r"\1…", record.args[2]),) + record.args[3:]
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(HideTokens())
+
 STATE = Path(os.environ.get("STATE_DIR", "/state"))
 PUBLIC = Path(os.environ.get("PUBLIC_DIR", Path(__file__).resolve().parent.parent / "web" / "public"))
 TICK_SECONDS = int(os.environ.get("TICK_SECONDS", "30"))
@@ -142,8 +153,14 @@ async def notify_confirm(request):
                        f"showing already, should arrive within a few minutes. <a href=\"/#manage={token}\">Change settings</a>.")
 
 
+def manage_token(request):
+    """The planner page sends the token in a header, so it stays out of URLs and access logs;
+    links in emails can only carry it in the query string."""
+    return request.headers.get("x-manage-token") or request.query_params.get("t", "")
+
+
 async def notify_unsubscribe(request):
-    token = request.query_params.get("t", "")
+    token = manage_token(request)
     if request.method == "GET":
         if token not in notifier.subs:
             return button_page("Unsubscribed", "You're not subscribed.")
@@ -154,7 +171,7 @@ async def notify_unsubscribe(request):
 
 
 async def notify_manage(request):
-    token = request.query_params.get("t", "")
+    token = request.headers.get("x-manage-token", "")
     if request.method == "GET":
         sub = notifier.get(token)
         return no_store(JSONResponse(sub) if sub else JSONResponse({"error": "unknown or expired link"}, status_code=404))

@@ -460,7 +460,7 @@ async function openNotify(token) {
   renderRules();
   $("#notify").showModal();
   if (!token) return;
-  const r = await fetch(`api/notify/manage?t=${encodeURIComponent(token)}`);
+  const r = await fetch("api/notify/manage", { headers: { "X-Manage-Token": token } });
   const sub = await r.json();
   if (!r.ok) { notifyMsg(sub.error || "This link has expired.", "err"); return; }
   $("#notifyIntro").textContent = `Emails go to ${sub.email}.`;
@@ -484,8 +484,10 @@ async function submitNotify(e) {
   $("#notifySubmit").disabled = true;
   notifyMsg(nf.token ? "Saving…" : "Sending…");
   try {
-    const r = await fetch(nf.token ? `api/notify/manage?t=${encodeURIComponent(nf.token)}` : "api/notify/subscribe",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const headers = { "Content-Type": "application/json" };
+    if (nf.token) headers["X-Manage-Token"] = nf.token;
+    const r = await fetch(nf.token ? "api/notify/manage" : "api/notify/subscribe",
+      { method: "POST", headers, body: JSON.stringify(body) });
     const res = await r.json();
     if (!r.ok) notifyMsg(res.error || r.statusText, "err");
     else notifyMsg(nf.token ? "Saved." : `Check ${body.email} for a confirmation link (and your spam folder).`, "ok");
@@ -515,7 +517,7 @@ function bindNotify() {
   });
   $("#notifyUnsub").addEventListener("click", async () => {
     if (!confirm("Stop all notification emails?")) return;
-    await fetch(`api/notify/unsubscribe?t=${encodeURIComponent(nf.token)}`, { method: "POST" });
+    await fetch("api/notify/unsubscribe", { method: "POST", headers: { "X-Manage-Token": nf.token } });
     LS.removeItem("omp.manage");
     notifyMsg("Unsubscribed. You won't get any more emails.", "ok");
     $("#notifyUnsub").hidden = true;
