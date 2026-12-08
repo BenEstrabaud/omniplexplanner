@@ -1,0 +1,21 @@
+services:
+  app:
+    build: .
+    image: omniplexplanner:latest
+    restart: unless-stopped
+    mem_limit: 256m         # uses ~60 MB; the cap protects other services on a shared host
+    # Localhost only: put a TLS-terminating reverse proxy in front
+    # (example nginx block in nginx/example.conf).
+    ports:
+      - "127.0.0.1:8084:8000"
+    env_file:
+      - path: .env          # optional, see .env.example
+        required: false
+    volumes:
+      - state:/state
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  state:

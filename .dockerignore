@@ -1,0 +1,6 @@
+.git
+.env
+state
+nginx
+**/__pycache__
+*.md

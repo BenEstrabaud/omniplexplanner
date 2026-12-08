@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Omniplex planner (unofficial)</title>
+  <meta name="description" content="Unofficial Omniplex showtimes planner: what's leaving soon, IMDb / Rotten Tomatoes / Metacritic scores, and how full each screening is.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <h1>Omniplex planner <small>unofficial</small></h1>
+      <label class="cinema">Cinema
+        <select id="cinema" aria-label="Cinema"></select>
+      </label>
+      <button id="notifyBtn" class="btn" hidden>✉ Notify me</button>
+    </div>
+    <nav class="bar controls">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-view="films" aria-selected="true">Films</button>
+        <button role="tab" data-view="days" aria-selected="false">By day</button>
+      </div>
+      <input id="search" type="search" placeholder="Search films" aria-label="Search films">
+      <label id="sortWrap">Sort
+        <select id="sort">
+          <option value="leaving">Leaving soonest</option>
+          <option value="imdb">IMDb rating</option>
+          <option value="rt">Rotten Tomatoes</option>
+          <option value="mc">Metacritic</option>
+          <option value="next">Next showing</option>
+          <option value="title">Title</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="hideSeen"> Hide seen</label>
+      <label><input type="checkbox" id="hideEvents"> Films only</label>
+    </nav>
+    <div id="days" class="bar days" hidden></div>
+  </header>
+
+  <dialog id="notify">
+    <form id="notifyForm" method="dialog">
+      <h2 id="notifyTitle">Email me about films</h2>
+      <p class="meta" id="notifyIntro">Get an email when a film that matches is on at your cinema. Each film is
+        sent once; nothing is sent until you confirm your address, and every email has an unsubscribe link.</p>
+      <label class="row" id="emailRow">Email <input type="email" name="email" autocomplete="email" required></label>
+      <fieldset>
+        <legend>Cinemas</legend>
+        <select name="cinemas" multiple size="5" aria-label="Cinemas"></select>
+        <small class="meta">Hold Ctrl / ⌘ to pick more than one (up to 5).</small>
+      </fieldset>
+      <fieldset>
+        <legend>Email me about films that match any of these rules</legend>
+        <div id="rules"></div>
+        <button type="button" class="btn" id="addRule">+ Add a rule</button>
+        <small class="meta">E.g. one rule for "IMDb 7.5 or more, not Horror", another for "anything made in Ireland".</small>
+        <datalist id="countryList"></datalist>
+      </fieldset>
+      <fieldset>
+        <legend>Or when it's on my IMDb watchlist</legend>
+        <p class="meta">IMDb doesn't let other sites read watchlists, so upload a copy: on
+          <a href="https://www.imdb.com/list/watchlist" target="_blank" rel="noopener">your watchlist</a>, open the
+          <b>⋯</b> menu and choose <b>Export</b>, then pick the CSV file here (or paste IMDb links). Re-upload whenever
+          you like. Only the IMDb IDs are sent to the server.</p>
+        <input type="file" name="watchfile" accept=".csv,text/csv,text/plain">
+        <textarea name="watchtext" rows="2" placeholder="…or paste IMDb links / tt IDs"></textarea>
+        <small class="meta" id="watchCount"></small>
+      </fieldset>
+      <fieldset>
+        <legend>Leaving soon</legend>
+        <label class="row">Remind me about a matching film
+          <select name="leaving_days">
+            <option value="0">never</option><option value="1">1 day</option><option value="2" selected>2 days</option>
+            <option value="3">3 days</option><option value="5">5 days</option>
+          </select>
+          before its last showing
+        </label>
+        <small class="meta">Only when it's really leaving: Omniplex has published the rest of its programme past that date.</small>
+      </fieldset>
+      <p id="notifyMsg" class="note" aria-live="polite"></p>
+      <div class="actions">
+        <button type="submit" class="btn primary" id="notifySubmit">Send confirmation email</button>
+        <button type="button" class="btn" id="notifyUnsub" hidden>Unsubscribe</button>
+        <button type="button" class="btn" id="notifyClose">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <main id="main"><p class="note">Loading…</p></main>
+
+  <footer>
+    <p id="fresh"></p>
+    <p>Unofficial and not affiliated with Omniplex Cinemas. Times and availability are cached copies of
+      omniplex.ie: always check the booking page. Seat counts are refreshed every 15 minutes for showings
+      starting within 3 hours, less often further out. IMDb data courtesy of IMDb (imdb.com), for personal
+      non-commercial use.</p>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
