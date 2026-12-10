@@ -123,9 +123,29 @@ function seenKey(f) { return f.imdb?.id || f.slug; }
 function isSeen(f) { return st.seen.has(seenKey(f)); }
 function toggleSeen(code) {
   const k = seenKey(st.films[code]);
-  st.seen.has(k) ? st.seen.delete(k) : st.seen.add(k);
+  const was = st.seen.has(k);
+  was ? st.seen.delete(k) : st.seen.add(k);
   LS.setItem("omp.seen", JSON.stringify([...st.seen]));
   render();
+  syncSeen(was ? { remove: [k] } : { add: [k] });
+}
+
+// With a subscription, "Seen" is also kept on the server, so seen films get no
+// more emails and other browsers holding the same manage link pick it up.
+async function syncSeen(change) {
+  const token = LS.getItem("omp.manage");
+  if (!token || !st.cinemas?.notify) return;
+  try {
+    const r = await fetch("api/notify/seen", { method: "POST",
+      headers: { "Content-Type": "application/json", "X-Manage-Token": token }, body: JSON.stringify(change) });
+    if (r.status === 404) { LS.removeItem("omp.manage"); return; }   // unsubscribed: forget the token
+    if (!r.ok) return;
+    const { seen } = await r.json();
+    if (change.remove) return;    // a single unmark: the local list is already right
+    st.seen = new Set(seen);
+    LS.setItem("omp.seen", JSON.stringify(seen));
+    render();
+  } catch { /* offline: the next load merges again */ }
 }
 
 function scores(f) {
@@ -548,6 +568,7 @@ async function main() {
   const known = (c) => c && st.cinemas.cinemas.some((x) => x.code === c);
   const code = [h.c, LS.getItem("omp.cinema"), st.cinemas.default, "OMP_MAHO"].find(known) || st.cinemas.cinemas[0]?.code;
   await loadCinema(code);
+  syncSeen({ add: [...st.seen] });
   if (manage && st.cinemas.notify) openNotify(manage);
 }
 

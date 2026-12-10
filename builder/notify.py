@@ -15,7 +15,10 @@ click the link in the confirmation email). A subscription has:
     i.e. whose last showing is before the end of the published schedule;
   * watchlist: IMDb IDs, taken from the CSV that IMDb's watchlist "Export"
     produces (or any pasted text with IMDb links). IMDb doesn't let
-    programs read watchlists, so people re-upload it when they like.
+    programs read watchlists, so people re-upload it when they like;
+  * seen: films marked "Seen" on the page (IMDb ID, else Omniplex slug, the
+    same key the page uses). A browser that holds the manage token keeps it
+    in sync; seen films get no more emails, new or "last chance".
 
 Every NOTIFY_EVERY seconds the worker checks each cinema's published data
 (no extra requests to Omniplex) and sends each subscriber one email listing
@@ -73,6 +76,8 @@ EMAIL_RE = re.compile(r"^[^@\s<>\"',;]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24
 TT_RE = re.compile(r"^tt\d{7,10}$")
 ISO_RE = re.compile(r"^[A-Z]{2}$")
 MAX_RULES = 10
+MAX_SEEN = 5000
+SEEN_RE = re.compile(r"^\S{1,120}$")   # IMDb ID or Omniplex slug; only stored and compared
 
 
 def enabled():
@@ -294,6 +299,29 @@ class Notifier:
         self.checked_at = 0
         return True
 
+    def sync_seen(self, token, data):
+        """Apply a browser's Seen changes; returns the full list, or None for a bad token.
+
+        add: the browser's whole local list on load (so a first sync uploads
+        everything), or one film when marked; remove: one film when unmarked.
+        """
+        def keys(k):
+            v = data.get(k) if isinstance(data, dict) else None
+            if v is not None and not isinstance(v, list):
+                raise Invalid(f"{k} must be a list.")
+            return [x for x in (v or [])[:MAX_SEEN] if isinstance(x, str) and SEEN_RE.match(x)]
+        add, remove = keys("add"), set(keys("remove"))
+        with self.lock:
+            sub = self.subs.get(token)
+            if not sub or not sub.get("confirmed"):
+                return None
+            old = sub.get("seen", [])
+            seen = [k for k in dict.fromkeys(old + add) if k not in remove][-MAX_SEEN:]
+            if seen != old:
+                sub["seen"] = seen
+                self._save()
+            return list(seen)
+
     def unsubscribe(self, token):
         with self.lock:
             gone = self.subs.pop(token, None)
@@ -325,6 +353,7 @@ class Notifier:
 
     def _notify(self, token, sub, data):
         watch = set(sub.get("watchlist") or [])
+        seen = set(sub.get("seen") or [])
         leaving_days = sub.get("leaving_days", DEFAULT_LEAVING_DAYS)
         new, leaving = [], []     # (cinema data, film, reasons, key)
         for code in sub["cinemas"]:
@@ -336,6 +365,8 @@ class Notifier:
             reminded = set(sub.get("reminded", {}).get(code, []))
             for film in d["films"]:
                 key = (film.get("imdb") or {}).get("id") or film["slug"]
+                if key in seen:
+                    continue
                 reasons = match(film, sub, watch, self.planner.enricher.country_name)
                 if not reasons:
                     continue

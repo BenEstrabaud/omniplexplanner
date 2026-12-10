@@ -18,7 +18,8 @@ For any Omniplex cinema in Ireland or the UK, it shows at a glance:
   day** (every showing that day, in time order). Each showing links straight
   to its Omniplex seat-selection page.
 - **Mark seen**, so the films you've already watched fade out or can be hidden
-  (stored in your browser).
+  (stored in your browser, and with your email subscription if you have one, so
+  seen films aren't emailed about).
 
 - **Email notifications** (optional). Get an email when a film matching your
   rules is on at your cinemas: IMDb / Metacritic thresholds, genres to include

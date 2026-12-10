@@ -184,6 +184,18 @@ async def notify_manage(request):
     return no_store(JSONResponse({"ok": True}) if ok else JSONResponse({"error": "unknown or expired link"}, status_code=404))
 
 
+async def notify_seen(request):
+    """The page's "Seen" marks, kept with the subscription so seen films aren't emailed about."""
+    try:
+        seen = notifier.sync_seen(request.headers.get("x-manage-token", ""), await request.json())
+    except notify.Invalid as e:
+        return no_store(JSONResponse({"error": str(e)}, status_code=400))
+    except ValueError:
+        return no_store(JSONResponse({"error": "bad request"}, status_code=400))
+    return no_store(JSONResponse({"seen": seen}) if seen is not None
+                    else JSONResponse({"error": "unknown or expired link"}, status_code=404))
+
+
 async def healthz(request):
     st = planner.status()
     ok = any(planner.out.get(c["code"]) for c in st["active"])
@@ -201,6 +213,7 @@ app = Starlette(
         Route("/api/notify/confirm", notify_confirm, methods=["GET", "POST"]),
         Route("/api/notify/unsubscribe", notify_unsubscribe, methods=["GET", "POST"]),
         Route("/api/notify/manage", notify_manage, methods=["GET", "POST"]),
+        Route("/api/notify/seen", notify_seen, methods=["POST"]),
         Route("/healthz", healthz),
         Mount("/img", StaticFiles(directory=STATE / "img", check_dir=False)),
         Mount("/", StaticFiles(directory=PUBLIC, html=True)),
