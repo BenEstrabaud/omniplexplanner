@@ -178,6 +178,29 @@ function leaving(f) {
   return `<div class="leaving ${cls}" title="Not scheduled after this date, although the rest of the programme is published up to ${st.data.horizon ? dayLabel(st.data.horizon) : "?"}."><b>Last showing ${dayLabel(last)} (${relDay(last)})</b> · ${count}</div>`;
 }
 
+// Each film's fullest upcoming showing (whose seat map has been read), so
+// "Filling up" puts the films people are booking ahead at the top.
+function busiestShows() {
+  const now = Date.now(), out = {};
+  for (const s of st.data.shows) {
+    if (!s.seats?.cap || Date.parse(s.s) < now) continue;
+    const pct = s.seats.taken / s.seats.cap, b = out[s.f];
+    if (!b || pct > b.pct || (pct === b.pct && s.seats.taken > b.s.seats.taken)) out[s.f] = { pct, s };
+  }
+  return out;
+}
+
+function busyLine(b) {
+  if (!b || !b.s.seats.taken) return "";
+  const pct = Math.round(100 * b.pct), s = b.s;
+  const cls = s.seats.taken >= s.seats.cap ? "full" : fullness(pct);
+  const what = s.seats.taken >= s.seats.cap ? "sold out" : `${pct}% booked`;
+  return `<div class="busy ${cls}">Fullest showing: <b>${what}</b> · ${dayLabel(dayKey(s.s))} ${hhmm(s.s)}${s.screen ? " · " + screenLabel(s.screen) : ""}</div>`;
+}
+
+// Most showings never get past 10-25% booked, so 40% is already busy.
+function fullness(pct) { return pct >= 70 ? "high" : pct >= 40 ? "mid" : ""; }
+
 function seatBar(s) {
   if (!s.seats) {
     return `<div class="seatbar unknown" title="New showings are read within a few hours">seats not checked yet</div>`;
@@ -186,7 +209,7 @@ function seatBar(s) {
   const pct = cap ? Math.round((100 * taken) / cap) : 0;
   const tip = `${taken} of ${cap} seats taken · checked ${ago(at)}`;
   if (cap && taken >= cap) return `<div class="seatbar full" title="${tip}">Sold out · ${cap} seats</div>`;
-  const cls = pct >= 80 ? "high" : pct >= 50 ? "mid" : "";
+  const cls = fullness(pct);
   return `<div class="seatbar ${cls}" title="${tip}"><span>${pct}%</span><span class="track"><span class="fill" style="width:${pct}%"></span></span><span>${taken}/${cap}</span></div>`;
 }
 
@@ -232,6 +255,8 @@ const SORTS = {
   imdb: (a, b) => num(b.imdb?.r) - num(a.imdb?.r),
   rt: (a, b) => num(b.imdb?.rt?.s) - num(a.imdb?.rt?.s),
   mc: (a, b) => num(b.imdb?.mc?.s) - num(a.imdb?.mc?.s),
+  busy: (a, b) => (st.busy[b.code]?.pct ?? -1) - (st.busy[a.code]?.pct ?? -1) ||
+    (st.busy[b.code]?.s.seats.taken ?? -1) - (st.busy[a.code]?.s.seats.taken ?? -1),
   next: (a, b) => a.next.localeCompare(b.next),
   title: (a, b) => a.title.localeCompare(b.title),
 };
@@ -240,6 +265,7 @@ const SORTS = {
 // views
 
 function renderFilms() {
+  st.busy = busiestShows();
   const films = visibleFilms().sort(SORTS[$("#sort").value] || SORTS.leaving);
   if (!films.length) return `<p class="note">No films match.</p>`;
   const byFilm = {};
@@ -256,6 +282,7 @@ function renderFilms() {
         ${filmMeta(f)}
         ${scores(f)}
         ${leaving(f)}
+        ${busyLine(st.busy[f.code])}
         <div class="actions">
           <button class="btn" data-seen="${esc(f.code)}" aria-pressed="${seen}">${seen ? "✓ Seen" : "Mark seen"}</button>
           ${f.trailer ? `<a class="btn" href="${esc(f.trailer)}" target="_blank" rel="noopener">Trailer</a>` : ""}

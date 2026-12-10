@@ -97,6 +97,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px; }
 .leaving.u1 b { color: var(--bad); }
 .leaving.u2 b { color: var(--warn); }
 .leaving.open b { color: var(--ok); }
+.busy { font-size: 13px; margin: 4px 0; color: var(--muted); }
+.busy b { color: var(--text); font-weight: 600; }
+.busy.mid b { color: var(--warn); }
+.busy.high b, .busy.full b { color: var(--bad); }
 
 .actions { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .btn {
