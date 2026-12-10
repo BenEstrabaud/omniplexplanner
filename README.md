@@ -37,7 +37,8 @@ the page:
 |---|---|---|
 | Cinema list | daily | 1 |
 | Full schedule (one page per date with showings) | every 3 h per cinema | ~40 |
-| Seat map, one per showing in the next 7 days | every 15 min if it starts within 3 h, 45 min within a day, 3 h within 3 days, otherwise 8 h | ~100–150/h for a big cinema |
+| Seat map, one per showing in the next 3 days | every 15 min if it starts within 3 h, 45 min within a day, 3 h within 3 days | ~100–150/h for a big cinema |
+| Seat map, one per showing further ahead (up to 180 days) | by how it's selling: 2 h after it first appears, then doubling while nothing changes, up to 8 h within a week and 24 h beyond; never more often than every 3 h | at most 120/h per Omniplex website (.ie, .co.uk), shared by its cinemas; ~40/h per cinema once settled |
 | Posters | once per film, then served from the server | 1 each |
 
 Requests to each host are at least 2 s apart. If Omniplex answers with 403,

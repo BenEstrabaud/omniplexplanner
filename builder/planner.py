@@ -7,9 +7,9 @@ bounded amount of work, most urgent first:
   2. Each active cinema's full schedule every SCHEDULE_TTL: today's page,
      whose date picker lists every date with showings, then one page per
      remaining date (~30-40 pages for a big cinema).
-  3. Seat maps, one page per showing, refreshed more often as the showing
-     gets closer (see seat_ttl) and only for the next SEAT_DAYS days. At
-     most SEAT_BATCH per tick.
+  3. Seat maps, one page per showing for the next SEAT_DAYS days, refreshed
+     more often as the showing gets closer and while it's selling (see
+     seat_ttl). At most SEAT_BATCH per tick, most overdue first.
   4. Posters, once per film, served from our own /img/ afterwards.
   5. IMDb / RT / Metacritic enrichment (enrich.py), at most every
      ENRICH_EVERY; it never touches Omniplex.
@@ -47,7 +47,7 @@ ON_DEMAND = os.environ.get("ON_DEMAND", "1").lower() not in ("0", "false", "no",
 MAX_CINEMAS = env_int("MAX_CINEMAS", 6)
 IDLE_DAYS = env_int("IDLE_DAYS", 14)
 SCHEDULE_TTL = env_int("SCHEDULE_TTL", 3 * 3600)
-SEAT_DAYS = env_int("SEAT_DAYS", 7)
+SEAT_DAYS = env_int("SEAT_DAYS", 180)
 SEAT_BATCH = env_int("SEAT_BATCH", 10)
 SEAT_TTL_SCALE = float(os.environ.get("SEAT_TTL_SCALE", "1"))
 ENRICH_EVERY = env_int("ENRICH_EVERY", 1800)
@@ -55,21 +55,81 @@ CINEMA_LIST_TTL = 24 * 3600
 RETRY_AFTER = 10 * 60
 
 
-def seat_ttl(minutes_to_start):
-    """How stale a showing's seat count may get, by how soon it starts.
+FAR_MINUTES = 3 * 1440        # beyond this, a showing is "far ahead"
+FAR_FASTEST = 3 * 3600        # ... and never looked at more often than one 1-3 days ahead
+SEAT_FAR_BATCH = env_int("SEAT_FAR_BATCH", 1)   # far-ahead seat pages per tick per Omniplex website
 
-    Roughly 100-150 seat pages an hour for a 15-screen cinema, i.e. about
-    two a minute: less than one person clicking through showtimes.
+
+def seat_ttl(minutes_to_start, seat=None):
+    """How stale a showing's seat count may get, in seconds.
+
+    Close to the start, by the clock: every 15 min in the last 3 hours, 45 min
+    in the last day, 3 h in the last 3 days. Further out most showings sell
+    nothing for days, so it's driven by what the seat map has been doing:
+
+      * just seen for the first time: look again 2 h later (a showing that was
+        just put on sale hasn't had time to sell anything yet);
+      * quiet: wait as long as it has been unchanged, so 2 h, 4 h, 8 h...
+        up to 8 h within a week and 24 h beyond;
+      * selling (Dune as soon as it goes on sale): often enough to see about
+        5% of the room go between looks, and after sales show up following a
+        long quiet spell, again 3 h later to measure the pace; never more
+        often than every 3 h, so never more than a showing that starts sooner;
+      * sold out: every 6 h at most, for returned seats.
+
+    Roughly 100-150 seat pages an hour for a 15-screen cinema in the next 3
+    days; far-ahead pages are capped at SEAT_FAR_BATCH per tick per Omniplex
+    website and settle at about one a day per quiet showing.
     """
+    seat = seat if seat and not seat.get("none") else None
+    rate = (seat or {}).get("rate") or 0               # seats an hour, smoothed
+    free = seat["cap"] - seat["taken"] if seat else 0
+    selling = None
+    if rate > 0 and free > 0:
+        step = max(1, min(max(3, 0.05 * seat["cap"]), free))
+        selling = step / rate * 3600
     if minutes_to_start <= 3 * 60:
         ttl = 15 * 60
     elif minutes_to_start <= 24 * 60:
         ttl = 45 * 60
-    elif minutes_to_start <= 72 * 60:
+    elif minutes_to_start <= FAR_MINUTES:
         ttl = 3 * 3600
     else:
-        ttl = 8 * 3600
+        longest = 8 * 3600 if minutes_to_start <= 7 * 1440 else 24 * 3600
+        if not seat:
+            ttl = longest
+        elif free <= 0:
+            ttl = min(longest, 6 * 3600)
+        elif seat.get("wake"):
+            ttl = FAR_FASTEST
+        elif selling:
+            ttl = min(longest, max(selling, FAR_FASTEST))
+        else:
+            # Unchanged for as long as it was at the last look: wait that long again.
+            ttl = min(longest, max(seat["at"] - seat.get("chg", seat["at"]), 2 * 3600))
     return ttl * SEAT_TTL_SCALE
+
+
+def seat_record(info, old, now):
+    """What we keep per showing: the count, when it last changed, and a smoothed sales rate."""
+    if not info:
+        return {"at": int(now), "none": True}
+    rec = {"cap": info["cap"], "taken": info["taken"], "at": int(now)}
+    if not old or old.get("none"):
+        rec["chg"] = int(now)
+        return rec
+    hours = max((now - old["at"]) / 3600, 1 / 60)
+    sold = max(info["taken"] - old["taken"], 0)        # returns don't count as negative sales
+    new_rate = sold / hours
+    # Up at once when sales pick up, down by half per look when they slow.
+    rate = max(new_rate, 0.5 * old.get("rate", 0) + 0.5 * new_rate)
+    rec["rate"] = round(rate, 3) if rate >= 0.01 else 0
+    rec["chg"] = int(now) if info["taken"] != old["taken"] else old.get("chg", old["at"])
+    if sold and hours > 3:
+        # Sales spread over a long quiet gap understate how fast it's going now:
+        # look again soon to measure it.
+        rec["wake"] = True
+    return rec
 
 
 def iso(ts):
@@ -245,17 +305,33 @@ class Planner:
                 mins = (start - now) / 60
                 if mins < -5 or mins > SEAT_DAYS * 1440:
                     continue
-                age = now - (seats.get(show["id"]) or {}).get("at", 0)
-                overdue = age - seat_ttl(mins)
-                if overdue > 0:
-                    due.append((-overdue, code, show))
-        due.sort(key=lambda d: d[0])
+                seat = seats.get(show["id"])
+                ttl = seat_ttl(mins, seat)
+                # How overdue, relative to its own interval. Showings never read
+                # go first: until then the page has nothing for them, and the
+                # separate far-ahead budget stops a backlog of those holding up
+                # tonight's showings.
+                urgency = (now - seat["at"]) / ttl if seat else 1e6
+                if urgency >= 1:
+                    due.append((-urgency, mins, code, show))
+        due.sort(key=lambda d: d[:2])
+        # Far-ahead pages: SEAT_FAR_BATCH per Omniplex website (.ie, .co.uk) per
+        # tick, shared by all the cinemas on that website.
+        far, per_site = [], {}
+        for d in due:
+            if d[1] > FAR_MINUTES:
+                site = self.cinema(d[2])["base"]
+                if per_site.get(site, 0) < SEAT_FAR_BATCH:
+                    per_site[site] = per_site.get(site, 0) + 1
+                    far.append(d)
+        due = ([d for d in due if d[1] <= FAR_MINUTES] + far)[:SEAT_BATCH]
+        due.sort(key=lambda d: d[:2])
         touched = set()
         try:
-            for _, code, show in due[:SEAT_BATCH]:
+            for _, _, code, show in due:
                 info = omniplex.fetch_seats(self.fetcher, show)
-                self.seats[code][show["id"]] = ({"cap": info["cap"], "taken": info["taken"], "at": int(time.time())}
-                                                if info else {"at": int(time.time()), "none": True})
+                old = self.seats[code].get(show["id"])
+                self.seats[code][show["id"]] = seat_record(info, old, time.time())
                 touched.add(code)
         finally:
             for code in touched:

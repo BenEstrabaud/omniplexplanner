@@ -180,7 +180,7 @@ function leaving(f) {
 
 function seatBar(s) {
   if (!s.seats) {
-    return `<div class="seatbar unknown" title="Seat maps are only read for the next week">seats not checked yet</div>`;
+    return `<div class="seatbar unknown" title="New showings are read within a few hours">seats not checked yet</div>`;
   }
   const { cap, taken, at } = s.seats;
   const pct = cap ? Math.round((100 * taken) / cap) : 0;
