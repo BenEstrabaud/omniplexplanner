@@ -121,6 +121,11 @@ details.shows summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .show:hover { border-color: var(--accent); }
 .show .t { font-weight: 600; }
 .show .scr { color: var(--muted); text-align: right; font-size: 12px; }
+.maxx {
+  display: inline-block; border-radius: 4px; padding: 0 5px;
+  font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: .03em;
+  background: var(--bad); color: #fff;
+}
 .show .tags { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
 .seatbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
 .seatbar .track { flex: 1; height: 5px; background: #3a3d45; border-radius: 3px; overflow: hidden; min-width: 50px; }

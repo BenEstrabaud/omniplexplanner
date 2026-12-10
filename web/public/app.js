@@ -170,10 +170,16 @@ function seatBar(s) {
   return `<div class="seatbar ${cls}" title="${tip}"><span>${pct}%</span><span class="track"><span class="fill" style="width:${pct}%"></span></span><span>${taken}/${cap}</span></div>`;
 }
 
+// MAXX is Omniplex's large-format room ("MAXX", or "MAXX 1" / "MAXX 2" in Cork).
+function screenLabel(name) {
+  if (!/^maxx\b/i.test((name || "").trim())) return esc(name || "");
+  return `<span class="maxx" title="Large-format screen">${esc(name)}</span>`;
+}
+
 function showChip(s) {
   const tags = s.tags.length ? `<span class="tags">${esc(s.tags.join(" · "))}</span>` : "";
   return `<a class="show" href="${esc(s.book)}" target="_blank" rel="noopener" title="Book on Omniplex · ${esc(s.price || "")}">
-    <span class="t">${hhmm(s.s)}<span class="meta">–${hhmm(s.e)}</span></span><span class="scr">${esc(s.screen || "")}</span>
+    <span class="t">${hhmm(s.s)}<span class="meta">–${hhmm(s.e)}</span></span><span class="scr">${screenLabel(s.screen)}</span>
     ${seatBar(s)}${tags}</a>`;
 }
 
@@ -265,7 +271,7 @@ function renderDay() {
       <div class="when">${hhmm(s.s)}<small>to ${hhmm(s.e)}</small></div>
       <div class="what">
         <div class="title"><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.title)}</a></div>
-        <div class="meta">${f.cert ? `<span class="cert">${esc(f.cert)}</span>` : ""}${esc(s.screen || "")}${s.tags.length ? " · " + esc(s.tags.join(" · ")) : ""}${lastNote}</div>
+        <div class="meta">${f.cert ? `<span class="cert">${esc(f.cert)}</span>` : ""}${screenLabel(s.screen)}${s.tags.length ? " · " + esc(s.tags.join(" · ")) : ""}${lastNote}</div>
         ${scores(f)}
       </div>
       <div class="seatcol">${seatBar(s)}<a class="btn" href="${esc(s.book)}" target="_blank" rel="noopener">Book · ${esc(s.price || "")}</a></div>
