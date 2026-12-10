@@ -129,7 +129,7 @@ details.shows summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .show .tags { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
 .seatbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
 .seatbar .track { flex: 1; height: 5px; background: #3a3d45; border-radius: 3px; overflow: hidden; min-width: 50px; }
-.seatbar .fill { height: 100%; background: var(--ok); }
+.seatbar .fill { display: block; height: 100%; background: var(--ok); }
 .seatbar.mid .fill { background: var(--warn); }
 .seatbar.high .fill { background: var(--bad); }
 .seatbar.full { color: var(--bad); font-weight: 600; }
