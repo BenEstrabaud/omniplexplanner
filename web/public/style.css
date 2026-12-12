@@ -67,6 +67,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px; }
 .film {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 12px;
+  align-content: start;
 }
 .film.seen { opacity: .55; }
 .film.seen:hover { opacity: 1; }
